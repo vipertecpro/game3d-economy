@@ -11,35 +11,39 @@ final class Entitlements
 {
     public function __construct(private readonly Ledger $ledger) {}
 
-    public function grant(string $flag, GrantSource $source): void
+    /** Give `$flag` by `$source`, for good or (a subscription) `$until` a Unix time. */
+    public function grant(string $flag, GrantSource $source, ?int $until = null): void
     {
-        $sources = $this->ledger->state['entitlements'][$flag] ?? [];
-        if (! in_array($source->value, $sources, true)) {
-            $sources[] = $source->value;
-            $this->ledger->state['entitlements'][$flag] = $sources;
-            $this->ledger->persist();
-        }
+        $this->ledger->state['entitlements'][$flag][$source->value] = $until ?? true;
+        $this->ledger->persist();
     }
 
     public function revoke(string $flag, GrantSource $source): void
     {
-        $sources = array_values(array_diff($this->ledger->state['entitlements'][$flag] ?? [], [$source->value]));
-        if ($sources === []) {
+        unset($this->ledger->state['entitlements'][$flag][$source->value]);
+        if (($this->ledger->state['entitlements'][$flag] ?? []) === []) {
             unset($this->ledger->state['entitlements'][$flag]);
-        } else {
-            $this->ledger->state['entitlements'][$flag] = $sources;
         }
         $this->ledger->persist();
     }
 
+    /** Owned now: by any source still holding (a subscription's until its end). */
     public function has(string $flag): bool
     {
-        return ($this->ledger->state['entitlements'][$flag] ?? []) !== [];
+        return $this->sources($flag) !== [];
     }
 
-    /** @return list<GrantSource> */
+    /** @return list<GrantSource> the sources holding now */
     public function sources(string $flag): array
     {
-        return array_map(fn (string $s): GrantSource => GrantSource::from($s), $this->ledger->state['entitlements'][$flag] ?? []);
+        $holding = [];
+        foreach ((array) ($this->ledger->state['entitlements'][$flag] ?? []) as $source => $until) {
+            $known = GrantSource::tryFrom((string) $source);
+            if ($known !== null && ($until === true || (is_int($until) && $until > $this->ledger->now()))) {
+                $holding[] = $known;
+            }
+        }
+
+        return $holding;
     }
 }

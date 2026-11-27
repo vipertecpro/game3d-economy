@@ -23,7 +23,7 @@ final class EconomyServiceProvider extends ServiceProvider
             $this->app->singleton(Store::class, fn ($app): Store => new FakeStore($app->make(Catalog::class), $app->make(Ledger::class)));
         }
         if (! $this->app->bound(AdProvider::class)) {
-            $this->app->singleton(AdProvider::class, fn (): AdProvider => new SimulatedAds);
+            $this->app->singleton(AdProvider::class, fn ($app): AdProvider => new SimulatedAds($app->make(Ledger::class)));
         }
         $this->app->singleton(Economy::class, fn ($app): Economy => new Economy(
             $app->make(Ledger::class), $app->make(Catalog::class), $app->make(Store::class), $app->make(AdProvider::class),

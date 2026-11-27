@@ -24,7 +24,7 @@ function economyAt(string $dir, Closure $clock, array &$sent = []): Economy
         'vip' => ['type' => 'subscription', 'title' => 'VIP', 'grants' => 'vip', 'days' => 30],
     ]);
 
-    return new Economy($ledger, $catalog, new FakeStore($catalog, $ledger), new SimulatedAds, function (string $e, array $d) use (&$sent) {
+    return new Economy($ledger, $catalog, new FakeStore($catalog, $ledger), new SimulatedAds($ledger), function (string $e, array $d) use (&$sent) {
         $sent[] = [$e, $d];
     });
 }
@@ -107,7 +107,8 @@ it('restores what was bought, a subscription only while it runs', function () {
 
     expect($both)->toBe(['ninja', 'vip'])->and($store->restore())->toBe(['ninja'])
         ->and($store->subscription('vip')->active)->toBeFalse()
-        ->and($this->economy->entitlements()->has('vip'))->toBeTrue();
+        ->and($this->economy->entitlements()->has('vip'))->toBeFalse()
+        ->and($this->economy->entitlements()->has('hero.ninja'))->toBeTrue();
 });
 
 it('gives a rewarded ad\'s reward only when watched to the end, the sheet labelled as simulated', function () {
@@ -165,4 +166,75 @@ it('registers as the kit `economy` and is listed by game3d:doctor', function () 
 
     expect(KitRegistry::all())->toHaveKey('economy')
         ->and(array_filter($findings, fn ($f) => str_contains($f->message, 'vipertecpro/game3d-economy') && $f->level === DoctorLevel::Ok))->not->toBeEmpty();
+});
+
+it('lets a subscription\'s flag go when the subscription ends, unless it was also earned', function () {
+    $store = $this->economy->store();
+    $this->economy->complete($store->confirm($store->purchase('vip')->sheet->token));
+    $during = $this->economy->entitlements()->has('vip');
+    $this->now += 86400 * 31;
+    $after = $this->economy->entitlements()->has('vip');
+    $this->economy->entitlements()->grant('vip', GrantSource::Earned);
+
+    expect($during)->toBeTrue()->and($after)->toBeFalse()->and($this->economy->entitlements()->has('vip'))->toBeTrue();
+});
+
+it('finishes a sheet opened in another request: what is open is saved, not held in memory', function () {
+    $sheet = $this->economy->store()->purchase('coins_500')->sheet;
+    $ad = $this->economy->ads()->showRewarded('continue')->sheet;
+    $later = economyAt($this->dir, fn (): float => $this->now);
+
+    expect($later->complete($later->store()->confirm($sheet->token)))->toBeTrue()
+        ->and($later->reward($later->ads()->finish($ad->token), ['coins' => 5]))->toBeTrue()
+        ->and($later->wallet()->balance('coins'))->toBe(505);
+});
+
+it('grants a completed purchase once, however often it is handed in', function () {
+    $store = $this->economy->store();
+    $done = $store->confirm($store->purchase('coins_500')->sheet->token);
+    $this->economy->complete($done);
+
+    expect($this->economy->complete($done))->toBeFalse()->and($this->economy->wallet()->balance('coins'))->toBe(500);
+});
+
+it('does not give back on restore what was refunded', function () {
+    $store = $this->economy->store();
+    $this->economy->complete($store->confirm($store->purchase('ninja')->sheet->token));
+    $this->economy->refund('ninja');
+
+    expect($this->economy->restore())->toBe([])->and($this->economy->entitlements()->has('hero.ninja'))->toBeFalse();
+});
+
+it('sends its events to whatever the app hands it', function () {
+    $sent = [];
+    $this->economy->onEvent(function (string $e, array $d) use (&$sent) {
+        $sent[] = $e;
+    });
+    $ads = $this->economy->ads();
+    $this->economy->reward($ads->finish($ads->showRewarded('x')->sheet->token));
+
+    expect($sent)->toBe(['rewarded']);
+});
+
+it('survives a save edited to refill lives every 0 seconds', function () {
+    (new SaveManager(new FileStore($this->dir)))->slot('economy')->write(['lives' => ['max' => 3, 'refill' => 0, 'count' => 1, 'anchor' => $this->now - 50]]);
+
+    expect(economyAt($this->dir, fn (): float => $this->now)->lives()->count())->toBeInt();
+});
+
+it('says a save recovered from its backup may be missing the last change', function () {
+    $this->economy->wallet()->add('coins', 1);
+    $this->economy->wallet()->add('coins', 1);
+    file_put_contents($this->dir.'/economy', 'x');
+
+    expect(economyAt($this->dir, fn (): float => $this->now)->wasLost())->toBeTrue();
+});
+
+it('leaves its slot alone when the game migrates its own', function () {
+    $saves = new SaveManager(new FileStore($this->dir));
+    $this->economy->wallet()->add('coins', 9);
+    $saves->schema(2)->migrate(1, fn (array $d): array => []);
+    $ledger = new Ledger($saves, fn (): float => $this->now);
+
+    expect($ledger->state['wallet']['coins'] ?? null)->toBe(9);
 });
