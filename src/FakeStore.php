@@ -13,9 +13,6 @@ final class FakeStore implements Store
 {
     public const LABEL = 'Demo store, no money is charged';
 
-    /** @var array<string, string> open sheets: token => product id */
-    private array $open = [];
-
     public function __construct(private readonly Catalog $catalog, private readonly Ledger $ledger) {}
 
     public function products(array $ids): array
@@ -38,7 +35,7 @@ final class FakeStore implements Store
             return new PurchaseResult(PurchaseStatus::Failed, $id, error: "no product '{$id}'");
         }
         $token = bin2hex(random_bytes(8));
-        $this->open[$token] = $id;
+        $this->ledger->open('store', $token, $id);
 
         return new PurchaseResult(PurchaseStatus::Pending, $id, new StoreSheet($token, self::LABEL, (string) ($p['title'] ?? $id), $id, 'Demo · free'));
     }
@@ -46,11 +43,10 @@ final class FakeStore implements Store
     /** The player said yes on the sheet: Completed (once per sheet). */
     public function confirm(string $token): PurchaseResult
     {
-        $id = $this->open[$token] ?? null;
+        $id = $this->ledger->close('store', $token);
         if ($id === null) {
             return new PurchaseResult(PurchaseStatus::Failed, '', error: 'no such sheet open');
         }
-        unset($this->open[$token]);
         $p = $this->catalog->get($id);
         if (($p['type'] ?? null) !== 'consumable') {
             $this->ledger->state['owned'][$id] = $p['type'] === 'subscription'
@@ -59,15 +55,19 @@ final class FakeStore implements Store
             $this->ledger->persist();
         }
 
-        return new PurchaseResult(PurchaseStatus::Completed, $id);
+        return new PurchaseResult(PurchaseStatus::Completed, $id, transactionId: 'demo-'.$token);
     }
 
     public function cancel(string $token): PurchaseResult
     {
-        $id = $this->open[$token] ?? '';
-        unset($this->open[$token]);
+        return new PurchaseResult(PurchaseStatus::Cancelled, (string) $this->ledger->close('store', $token));
+    }
 
-        return new PurchaseResult(PurchaseStatus::Cancelled, $id);
+    /** A demo refund: the product is no longer owned, so restore() leaves it out. */
+    public function forget(string $id): void
+    {
+        unset($this->ledger->state['owned'][$id]);
+        $this->ledger->persist();
     }
 
     public function restore(): array

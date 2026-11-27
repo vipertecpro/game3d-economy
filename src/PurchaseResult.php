@@ -9,5 +9,6 @@ final readonly class PurchaseResult
         public string $productId,
         public ?StoreSheet $sheet = null,
         public ?string $error = null,
+        public ?string $transactionId = null,
     ) {}
 }

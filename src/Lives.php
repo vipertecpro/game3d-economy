@@ -76,6 +76,11 @@ final class Lives
             $this->configure(5, 1800);
         }
         $lives = &$this->ledger->state['lives'];
+        // An edited save cannot refill every 0 seconds or hold more than the most.
+        $lives['refill'] = max(1, (int) ($lives['refill'] ?? 1));
+        $lives['max'] = max(1, (int) $lives['max']);
+        $lives['count'] = max(0, min($lives['max'], (int) ($lives['count'] ?? 0)));
+        $lives['anchor'] = (float) ($lives['anchor'] ?? $this->ledger->now());
         $now = $this->ledger->now();
         if ($now < $lives['anchor']) {
             $lives['anchor'] = $now;  // the clock went back: nothing gained, start again

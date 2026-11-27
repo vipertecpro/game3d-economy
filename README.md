@@ -22,6 +22,8 @@ Products come from `config('game3d-economy.products')`: `consumable` products gi
 - **Demo ads:** `SimulatedAds` stands in for rewarded ads, labelled "Simulated ad".
 - **Release builds:** `game3d:doctor --release` warns while either demo is active.
 - **Real stores and ads:** bind your own `Store` and `AdProvider`.
-- **Lives:** they refill on wall-clock time, so a refill goes on while the game is closed. A clock set back gains nothing.
+- **Lives:** they refill on wall-clock time, so a refill goes on while the game is closed. A clock set back gains nothing; a clock set forward does gain lives (check against a server where that matters).
 - **Owned flags:** a flag both earned and bought stays owned after a refund.
-- **Lost saves:** if the economy's save is damaged past recovery, `wasLost()` says so, so the game can offer a restore.
+- **Lost saves:** if the economy's save is damaged, or loaded from its backup (perhaps one change behind), `wasLost()` says so, so the game can offer a restore. A save from a newer version of the game is read and never written over.
+- **Purchases:** each completed transaction is granted once. A subscription's flag lasts until the subscription ends. Open store and ad sheets are saved, so they can be finished in a later request.
+- **Events:** `purchased` and `rewarded` go to whatever `onEvent()` is given.

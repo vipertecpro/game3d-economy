@@ -7,13 +7,12 @@ final class SimulatedAds implements AdProvider
 {
     public const LABEL = 'Simulated ad';
 
-    /** @var array<string, string> */
-    private array $open = [];
+    public function __construct(private readonly Ledger $ledger) {}
 
     public function showRewarded(string $placement): AdResult
     {
         $token = bin2hex(random_bytes(8));
-        $this->open[$token] = $placement;
+        $this->ledger->open('ad', $token, $placement);
 
         return new AdResult(PurchaseStatus::Pending, $placement, new StoreSheet($token, self::LABEL, 'Watch for a reward', $placement, ''));
     }
@@ -21,18 +20,14 @@ final class SimulatedAds implements AdProvider
     /** Watched to the end: the reward is earned. */
     public function finish(string $token): AdResult
     {
-        $placement = $this->open[$token] ?? null;
-        unset($this->open[$token]);
+        $placement = $this->ledger->close('ad', $token);
 
         return new AdResult($placement === null ? PurchaseStatus::Failed : PurchaseStatus::Completed, (string) $placement);
     }
 
     public function skip(string $token): AdResult
     {
-        $placement = (string) ($this->open[$token] ?? '');
-        unset($this->open[$token]);
-
-        return new AdResult(PurchaseStatus::Cancelled, $placement);
+        return new AdResult(PurchaseStatus::Cancelled, (string) $this->ledger->close('ad', $token));
     }
 
     public function isSimulated(): bool
