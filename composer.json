@@ -11,34 +11,12 @@
     ],
     "require": {
         "php": "^8.5",
-        "vipertecpro/game3d": "0.1.0",
+        "vipertecpro/game3d": "^2.1",
         "vipertecpro/game3d-save": "0.1.0"
     },
     "require-dev": {
         "pestphp/pest": "^3.0|^4.0"
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../game3d",
-            "options": {
-                "symlink": true,
-                "versions": {
-                    "vipertecpro/game3d": "0.1.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../game3d-save",
-            "options": {
-                "symlink": true,
-                "versions": {
-                    "vipertecpro/game3d-save": "0.1.0"
-                }
-            }
-        }
-    ],
     "autoload": {
         "psr-4": {
             "Vipertecpro\\Game3dEconomy\\": "src/"
