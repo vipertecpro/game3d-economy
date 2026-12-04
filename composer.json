@@ -1,6 +1,6 @@
 {
     "name": "vipertecpro/game3d-economy",
-    "description": "Wallet, lives, entitlements and a store interface for game3d games, with a clearly labelled demo store and simulated rewarded ads.",
+    "description": "Wallet, lives, entitlements and a store interface for game3d games, with a clearly labelled demo store and simulated rewarded ads. Needs game3d for NativePHP, a paid plugin.",
     "type": "library",
     "license": "MIT",
     "authors": [
